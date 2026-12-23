@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Credit Card Default Risk</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+{%- macro option_tags(choices, selected) %}
+  {%- for code, text in choices %}
+  <option value="{{ code }}"{% if selected|string == code|string %} selected{% endif %}>{{ text }}</option>
+  {%- endfor %}
+{%- endmacro %}
+
+{%- macro number_field(name, label, min=none, max=none) %}
+  <label class="field">
+    <span>{{ label }}</span>
+    <input type="number" name="{{ name }}" value="{{ values[name] }}" step="1"
+      {%- if min is not none %} min="{{ min }}"{% endif %}
+      {%- if max is not none %} max="{{ max }}"{% endif %} required>
+  </label>
+{%- endmacro %}
+
+{%- macro select_field(name, label, choices) %}
+  <label class="field">
+    <span>{{ label }}</span>
+    <select name="{{ name }}">{{ option_tags(choices, values[name]) }}
+    </select>
+  </label>
+{%- endmacro %}
+
+  <header class="masthead">
+    <div class="container">
+      <h1>Credit Card Default Risk</h1>
+      <p>Estimate how likely an applicant is to miss next month's payment from their credit limit, profile and the last six monthly statements.</p>
+    </div>
+  </header>
+
+  <main class="container layout">
+    <form class="card" method="post" action="{{ url_for('main.index') }}">
+      <h2>Applicant</h2>
+      <div class="grid">
+        {{ number_field("LIMIT_BAL", "Credit limit (NT$)", min=1) }}
+        {{ number_field("AGE", "Age", min=18, max=100) }}
+        {{ select_field("SEX", "Sex", options.SEX) }}
+        {{ select_field("EDUCATION", "Education", options.EDUCATION) }}
+        {{ select_field("MARRIAGE", "Marital status", options.MARRIAGE) }}
+      </div>
+
+      <h2>Last six statements</h2>
+      <div class="table-wrap">
+        <table class="history">
+          <thead>
+            <tr>
+              <th scope="col">Statement</th>
+              <th scope="col">Repayment status</th>
+              <th scope="col">Bill amount (NT$)</th>
+              <th scope="col">Amount paid (NT$)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {%- for label, status, bill, paid in month_rows %}
+            <tr>
+              <th scope="row">{{ label }}</th>
+              <td>
+                <select name="{{ status }}" aria-label="{{ label }} repayment status">{{ option_tags(options.PAY_STATUS, values[status]) }}
+                </select>
+              </td>
+              <td><input type="number" name="{{ bill }}" value="{{ values[bill] }}" step="1" required aria-label="{{ label }} bill amount"></td>
+              <td><input type="number" name="{{ paid }}" value="{{ values[paid] }}" min="0" step="1" required aria-label="{{ label }} amount paid"></td>
+            </tr>
+            {%- endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <button type="submit"{% if not model_ready %} disabled{% endif %}>Assess risk</button>
+    </form>
+
+    <aside class="card result-panel" aria-live="polite">
+      {%- if not model_ready %}
+      <div class="notice notice-warning">
+        <h2>Model not trained yet</h2>
+        <p>Train it with <code>python -m src.train</code>, then reload this page.</p>
+      </div>
+      {%- elif errors %}
+      <div class="notice notice-error">
+        <h2>Please check the form</h2>
+        <ul>
+          {%- for error in errors %}
+          <li>{{ error }}</li>
+          {%- endfor %}
+        </ul>
+      </div>
+      {%- elif result %}
+      {%- set percent = "%.1f"|format(result.default_probability * 100) %}
+      {%- set band = result.risk_band|lower %}
+      <p class="eyebrow">Probability of default</p>
+      <p class="score">{{ percent }}%</p>
+      <div class="meter"><span class="band-{{ band }}" style="width: {{ percent }}%"></span></div>
+      <p><span class="badge band-{{ band }}">{{ result.risk_band }} risk</span></p>
+      <p class="recommendation">{{ result.recommendation }}</p>
+      <p class="muted">Applicants scoring {{ "%.1f"|format(result.threshold * 100) }}% or more are flagged as likely to default.</p>
+      {%- else %}
+      <h2>Risk assessment</h2>
+      <p class="muted">Enter the applicant's details and select <strong>Assess risk</strong> to see the default probability, risk band and a recommendation.</p>
+      {%- endif %}
+    </aside>
+  </main>
+
+  <footer class="container footer">
+    Trained on the UCI Default of Credit Card Clients dataset (Taiwan, 2005). Amounts are in New Taiwan dollars.
+  </footer>
+</body>
+</html>
